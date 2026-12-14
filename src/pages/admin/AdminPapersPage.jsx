@@ -8,7 +8,8 @@ import Modal from '../../components/ui/Modal';
 import Select from '../../components/ui/Select';
 import Table from '../../components/ui/Table';
 import { useToast } from '../../context/ToastContext';
-import { getPapers, updatePaperStatus } from '../../services/paperService';
+import { getErrorMessage } from '../../services/api';
+import { downloadPaperFile, getPapers, updatePaperStatus } from '../../services/paperService';
 import { formatDateTime } from '../../utils/formatDate';
 
 export default function AdminPapersPage() {
@@ -33,9 +34,13 @@ export default function AdminPapersPage() {
   }, [search, statusFilter]);
 
   const handleStatusChange = async (paperId, nextStatus) => {
-    await updatePaperStatus(paperId, nextStatus);
-    toast.success(t('common.save'));
-    loadData();
+    try {
+      await updatePaperStatus(paperId, nextStatus);
+      toast.success(t('common.save'));
+      loadData();
+    } catch (err) {
+      toast.error(getErrorMessage(err, t('errors.generic')));
+    }
   };
 
   const columns = [
@@ -55,14 +60,18 @@ export default function AdminPapersPage() {
       key: 'file',
       label: 'PDF',
       render: (r) => (
-        <a
-          href={r.file_data}
-          download={r.file_name}
+        <button
+          type="button"
+          onClick={() =>
+            downloadPaperFile(r.id, r.file_name).catch((err) =>
+              toast.error(getErrorMessage(err, t('errors.generic')))
+            )
+          }
           className="inline-flex items-center gap-1 text-xs font-semibold text-academic-700 hover:underline"
         >
           <Download className="h-3.5 w-3.5" />
           {r.file_name}
-        </a>
+        </button>
       ),
     },
     {

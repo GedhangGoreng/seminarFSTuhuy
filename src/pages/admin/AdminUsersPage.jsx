@@ -9,7 +9,6 @@ import Select from '../../components/ui/Select';
 import Table from '../../components/ui/Table';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { usePagination } from '../../hooks/usePagination';
 import { changeUserRole, getUsers, toggleUserActive } from '../../services/userService';
 
 export default function AdminUsersPage() {
@@ -17,30 +16,37 @@ export default function AdminUsersPage() {
   const { user: currentUser } = useAuth();
   const { toast } = useToast();
 
+  const pageSize = 8;
   const [users, setUsers] = useState([]);
+  const [meta, setMeta] = useState({ page: 1, limit: pageSize, total: 0, totalPages: 1 });
+  const [currentPage, setCurrentPage] = useState(1);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [loading, setLoading] = useState(true);
 
   const loadData = () => {
     setLoading(true);
-    getUsers({ search, role: roleFilter })
-      .then(setUsers)
+    getUsers({
+      search,
+      role: roleFilter,
+      page: currentPage,
+      limit: pageSize,
+      paginate: true,
+    })
+      .then((res) => {
+        setUsers(res.items);
+        setMeta(res.meta);
+      })
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
     loadData();
-  }, [search, roleFilter]);
+  }, [search, roleFilter, currentPage]);
 
-  const {
-    currentPage,
-    setCurrentPage,
-    totalPages,
-    totalItems,
-    pageSize,
-    paginatedItems,
-  } = usePagination(users, 8);
+  const totalPages = meta.totalPages || 1;
+  const totalItems = meta.total || 0;
+  const paginatedItems = users;
 
   const handleRoleChange = async (userId, nextRole) => {
     await changeUserRole(userId, nextRole);

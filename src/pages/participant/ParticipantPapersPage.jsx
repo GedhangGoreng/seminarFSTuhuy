@@ -14,8 +14,10 @@ import Select from '../../components/ui/Select';
 import { TableSkeleton } from '../../components/ui/Skeleton';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { getErrorMessage } from '../../services/api';
 import {
   deletePaper,
+  downloadPaperFile,
   getPapersByUser,
   submitPaper,
   updatePaper,
@@ -84,7 +86,7 @@ export default function ParticipantPapersPage() {
 
   const openEditModal = (paper) => {
     setEditingPaper(paper);
-    setPdfFile({ fileName: paper.file_name, dataUrl: paper.file_data });
+    setPdfFile({ fileName: paper.file_name, file: null });
     setFileError('');
     reset({
       registration_id: String(paper.registration_id),
@@ -97,7 +99,11 @@ export default function ParticipantPapersPage() {
 
   const onSubmit = async (values) => {
     setFileError('');
-    if (!pdfFile?.dataUrl) {
+    if (!editingPaper && !pdfFile?.file) {
+      setFileError(t('validation.fileRequired'));
+      return;
+    }
+    if (!pdfFile?.fileName && !pdfFile?.file) {
       setFileError(t('validation.fileRequired'));
       return;
     }
@@ -107,22 +113,24 @@ export default function ParticipantPapersPage() {
       if (editingPaper) {
         await updatePaper(editingPaper.id, {
           ...values,
-          file_name: pdfFile.fileName,
-          file_data: pdfFile.dataUrl,
+          file: pdfFile?.file || undefined,
         });
         toast.success(t('participant.updatePaper'));
       } else {
         await submitPaper({
           ...values,
-          file_name: pdfFile.fileName,
-          file_data: pdfFile.dataUrl,
+          file: pdfFile.file,
         });
         toast.success(t('participant.submitPaper'));
       }
       setModalOpen(false);
       loadData();
     } catch (err) {
-      toast.error(err.message === 'PAPER_LOCKED' ? t('participant.paperLocked') : t('errors.generic'));
+      toast.error(
+        err.message === 'PAPER_LOCKED'
+          ? t('participant.paperLocked')
+          : getErrorMessage(err, t('errors.generic'))
+      );
     } finally {
       setSubmitting(false);
     }
@@ -200,14 +208,18 @@ export default function ParticipantPapersPage() {
                   </div>
 
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    <a
-                      href={paper.file_data}
-                      download={paper.file_name}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadPaperFile(paper.id, paper.file_name).catch((err) =>
+                          toast.error(getErrorMessage(err, t('errors.generic')))
+                        )
+                      }
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                     >
                       <Download className="h-3.5 w-3.5" />
                       {paper.file_name}
-                    </a>
+                    </button>
 
                     {isLocked ? (
                       <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700">

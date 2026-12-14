@@ -1,126 +1,82 @@
-import { generateSpeakerAvatar } from '../assets/svgPlaceholders';
-import { delay, getTable, nextId, setTable } from './storage';
+import { api } from './api';
+import { mapSpeakerFromApi } from './mappers';
 
 export async function getSpeakers(search = '') {
-  await delay(70);
-  const speakers = getTable('speakers');
-  const eventSpeakers = getTable('event_speakers');
-  const events = getTable('events');
-
-  let result = speakers.map((sp) => {
-    const assignments = eventSpeakers
-      .filter((es) => es.speaker_id === sp.id)
-      .map((es) => ({
-        ...es,
-        event: events.find((e) => e.id === es.event_id) || null,
-      }))
-      .filter((es) => es.event);
-
-    return {
-      ...sp,
-      events: assignments,
-    };
-  });
-
-  if (search.trim()) {
-    const q = search.trim().toLowerCase();
-    result = result.filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) ||
-        s.institution.toLowerCase().includes(q) ||
-        s.position.toLowerCase().includes(q)
-    );
+  const params = { limit: 200 };
+  if (String(search || '').trim()) {
+    params.search = search.trim();
   }
-
-  return result;
+  const res = await api.get('/speakers', { params });
+  return (res.data.data || []).map(mapSpeakerFromApi);
 }
 
 export async function getSpeakerById(id) {
-  const all = await getSpeakers();
-  return all.find((s) => s.id === Number(id)) || null;
+  try {
+    const res = await api.get(`/speakers/${id}`);
+    return mapSpeakerFromApi(res.data.data);
+  } catch (err) {
+    if (err.status === 404) return null;
+    throw err;
+  }
+}
+
+function buildSpeakerFormData(data) {
+  const fd = new FormData();
+  fd.append('name', String(data.name || '').trim());
+  fd.append('institution', String(data.institution || '').trim());
+  fd.append('position', String(data.position || '').trim());
+  fd.append('bio', String(data.bio || '').trim());
+
+  const fileObj =
+    data.photoFile instanceof File
+      ? data.photoFile
+      : data.photo instanceof File
+      ? data.photo
+      : null;
+  if (fileObj) {
+    fd.append('photo', fileObj);
+  }
+  return fd;
 }
 
 export async function createSpeaker(data) {
-  await delay();
-  const speakers = getTable('speakers');
-  const item = {
-    id: nextId(speakers),
-    name: data.name.trim(),
-    photo: data.photo || generateSpeakerAvatar(data.name, speakers.length),
-    institution: data.institution.trim(),
-    position: data.position.trim(),
-    bio: data.bio.trim(),
-  };
-  speakers.push(item);
-  setTable('speakers', speakers);
-  return item;
+  const fd = buildSpeakerFormData(data);
+  const res = await api.post('/speakers', fd, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return mapSpeakerFromApi(res.data.data);
 }
 
 export async function updateSpeaker(id, data) {
-  await delay();
-  const speakers = getTable('speakers');
-  const idx = speakers.findIndex((s) => s.id === Number(id));
-  if (idx === -1) throw new Error('SPEAKER_NOT_FOUND');
-  speakers[idx] = {
-    ...speakers[idx],
-    name: data.name.trim(),
-    photo: data.photo || speakers[idx].photo,
-    institution: data.institution.trim(),
-    position: data.position.trim(),
-    bio: data.bio.trim(),
-  };
-  setTable('speakers', speakers);
-  return speakers[idx];
+  const fd = buildSpeakerFormData(data);
+  const res = await api.put(`/speakers/${id}`, fd, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return mapSpeakerFromApi(res.data.data);
 }
 
 export async function deleteSpeaker(id) {
-  await delay();
-  const numId = Number(id);
-  setTable('speakers', getTable('speakers').filter((s) => s.id !== numId));
-  setTable('event_speakers', getTable('event_speakers').filter((es) => es.speaker_id !== numId));
+  await api.delete(`/speakers/${id}`);
   return true;
 }
 
 export async function getEventSpeakers(eventId) {
-  await delay(60);
-  const speakers = getTable('speakers');
-  return getTable('event_speakers')
-    .filter((es) => es.event_id === Number(eventId))
-    .map((es) => ({
-      ...es,
-      speaker: speakers.find((s) => s.id === es.speaker_id) || null,
-    }))
-    .filter((es) => es.speaker);
+  const res = await api.get(`/events/${eventId}/speakers`);
+  return (res.data.data || []).map((es) => ({
+    ...es,
+    speaker: es.speaker ? mapSpeakerFromApi(es.speaker) : null,
+  }));
 }
 
 export async function assignSpeakerToEvent({ event_id, speaker_id, role }) {
-  await delay();
-  const eventSpeakers = getTable('event_speakers');
-  const existingIdx = eventSpeakers.findIndex(
-    (es) =>
-      es.event_id === Number(event_id) &&
-      es.speaker_id === Number(speaker_id) &&
-      es.role === role
-  );
-  if (existingIdx !== -1) {
-    throw new Error('SPEAKER_ALREADY_ASSIGNED');
-  }
-  const item = {
-    id: nextId(eventSpeakers),
-    event_id: Number(event_id),
+  const res = await api.post(`/events/${event_id}/speakers`, {
     speaker_id: Number(speaker_id),
     role: role || 'narasumber',
-  };
-  eventSpeakers.push(item);
-  setTable('event_speakers', eventSpeakers);
-  return item;
+  });
+  return res.data.data;
 }
 
 export async function removeSpeakerFromEvent(assignmentId) {
-  await delay();
-  const eventSpeakers = getTable('event_speakers').filter(
-    (es) => es.id !== Number(assignmentId)
-  );
-  setTable('event_speakers', eventSpeakers);
+  await api.delete(`/events/speakers/${assignmentId}`);
   return true;
 }

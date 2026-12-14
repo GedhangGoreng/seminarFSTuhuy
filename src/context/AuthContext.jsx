@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import * as authService from '../services/authService';
-import { initializeDatabase } from '../services/storage';
 
 const AuthContext = createContext(null);
 
@@ -10,7 +9,6 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let mounted = true;
-    initializeDatabase();
     authService
       .getCurrentUser()
       .then((current) => {

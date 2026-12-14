@@ -10,7 +10,7 @@ import Select from '../../components/ui/Select';
 import Table from '../../components/ui/Table';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
-import { usePagination } from '../../hooks/usePagination';
+import { getErrorMessage } from '../../services/api';
 import { getEvents } from '../../services/eventService';
 import {
   getRegistrations,
@@ -25,7 +25,10 @@ export default function AdminRegistrationsPage() {
   const { language } = useLanguage();
   const { toast } = useToast();
 
+  const pageSize = 8;
   const [registrations, setRegistrations] = useState([]);
+  const [meta, setMeta] = useState({ page: 1, limit: pageSize, total: 0, totalPages: 1 });
+  const [currentPage, setCurrentPage] = useState(1);
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -48,23 +51,24 @@ export default function AdminRegistrationsPage() {
       search,
       event_id: eventFilter,
       status: statusFilter,
+      page: currentPage,
+      limit: pageSize,
+      paginate: true,
     })
-      .then(setRegistrations)
+      .then((res) => {
+        setRegistrations(res.items);
+        setMeta(res.meta);
+      })
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
     loadData();
-  }, [search, eventFilter, statusFilter]);
+  }, [search, eventFilter, statusFilter, currentPage]);
 
-  const {
-    currentPage,
-    setCurrentPage,
-    totalPages,
-    totalItems,
-    pageSize,
-    paginatedItems,
-  } = usePagination(registrations, 8);
+  const totalPages = meta.totalPages || 1;
+  const totalItems = meta.total || 0;
+  const paginatedItems = registrations;
 
   const openVerifyModal = (reg) => {
     setVerifyTarget(reg);
@@ -86,6 +90,8 @@ export default function AdminRegistrationsPage() {
       toast.success(t('common.save'));
       setVerifyTarget(null);
       loadData();
+    } catch (err) {
+      toast.error(getErrorMessage(err, t('errors.generic')));
     } finally {
       setSubmitting(false);
     }
@@ -243,9 +249,12 @@ export default function AdminRegistrationsPage() {
                   {t('participant.freeEventNote')}
                 </div>
               ) : verifyTarget.payment_proof ? (
-                verifyTarget.payment_proof.startsWith('data:application/pdf') ? (
+                verifyTarget.payment_proof.startsWith('data:application/pdf') ||
+                /\.pdf($|\?)/i.test(verifyTarget.payment_proof) ? (
                   <a
                     href={verifyTarget.payment_proof}
+                    target="_blank"
+                    rel="noreferrer"
                     download={`bukti-bayar-${verifyTarget.id}.pdf`}
                     className="inline-flex items-center gap-2 rounded-xl border border-academic-200 bg-academic-50 px-4 py-3 text-sm font-bold text-academic-800"
                   >

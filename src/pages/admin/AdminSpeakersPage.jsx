@@ -11,6 +11,7 @@ import Modal from '../../components/ui/Modal';
 import Select from '../../components/ui/Select';
 import Table from '../../components/ui/Table';
 import { useToast } from '../../context/ToastContext';
+import { getErrorMessage } from '../../services/api';
 import { getEvents } from '../../services/eventService';
 import {
   assignSpeakerToEvent,
@@ -88,12 +89,14 @@ export default function AdminSpeakersPage() {
   const onSubmit = async (values) => {
     setSubmitting(true);
     try {
-      const payload = { ...values, photo: photoData?.dataUrl || undefined };
+      const payload = { ...values, photoFile: photoData?.file || undefined };
       if (editing) await updateSpeaker(editing.id, payload);
       else await createSpeaker(payload);
       toast.success(t('common.save'));
       setModalOpen(false);
       loadData();
+    } catch (err) {
+      toast.error(getErrorMessage(err, t('errors.generic')));
     } finally {
       setSubmitting(false);
     }

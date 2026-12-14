@@ -9,6 +9,7 @@ import Select from '../../components/ui/Select';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
+import { getErrorMessage } from '../../services/api';
 import { getEvents } from '../../services/eventService';
 import { registerToEvent } from '../../services/registrationService';
 import { formatCurrency } from '../../utils/formatCurrency';
@@ -47,7 +48,7 @@ export default function RegisterEventPage() {
     setFileError('');
 
     if (!selectedEvent) return;
-    if (isPaid && !paymentFile?.dataUrl) {
+    if (isPaid && !paymentFile?.file) {
       setFileError(t('validation.fileRequired'));
       return;
     }
@@ -57,7 +58,7 @@ export default function RegisterEventPage() {
       await registerToEvent({
         user_id: user.id,
         event_id: selectedEvent.id,
-        payment_proof: isPaid ? paymentFile.dataUrl : '',
+        payment_proof: isPaid ? paymentFile.file : null,
       });
       toast.success(t('participant.registrationCreated'));
       navigate('/participant/registrations');
@@ -68,7 +69,7 @@ export default function RegisterEventPage() {
       } else if (err.message === 'QUOTA_FULL') {
         toast.error(t('public.quotaFull'));
       } else {
-        toast.error(t('errors.generic'));
+        toast.error(getErrorMessage(err, t('errors.generic')));
       }
     } finally {
       setSubmitting(false);

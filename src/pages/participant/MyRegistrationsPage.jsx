@@ -12,6 +12,7 @@ import { TableSkeleton } from '../../components/ui/Skeleton';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
+import { getErrorMessage } from '../../services/api';
 import {
   getRegistrationsByUser,
   reuploadPaymentProof,
@@ -45,16 +46,16 @@ export default function MyRegistrationsPage() {
   }, [user?.id]);
 
   const handleReuploadSubmit = async () => {
-    if (!newProof?.dataUrl || !reuploadTarget) return;
+    if (!newProof?.file || !reuploadTarget) return;
     setSubmitting(true);
     try {
-      await reuploadPaymentProof(reuploadTarget.id, newProof.dataUrl);
+      await reuploadPaymentProof(reuploadTarget.id, newProof.file);
       toast.success(t('participant.reuploadSuccess'));
       setReuploadTarget(null);
       setNewProof(null);
       loadData();
-    } catch {
-      toast.error(t('errors.generic'));
+    } catch (err) {
+      toast.error(getErrorMessage(err, t('errors.generic')));
     } finally {
       setSubmitting(false);
     }
@@ -184,7 +185,7 @@ export default function MyRegistrationsPage() {
             </Button>
             <Button
               loading={submitting}
-              disabled={!newProof?.dataUrl}
+              disabled={!newProof?.file}
               onClick={handleReuploadSubmit}
             >
               {t('common.submit')}

@@ -13,8 +13,9 @@ import { TableSkeleton } from '../../components/ui/Skeleton';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
+import { getErrorMessage } from '../../services/api';
 import { getRegistrationsByUser } from '../../services/registrationService';
-import { createOrUpdateReview, getReviews } from '../../services/reviewService';
+import { createOrUpdateReview, getMyReviews } from '../../services/reviewService';
 import { formatDate } from '../../utils/formatDate';
 
 export default function ParticipantHistoryPage() {
@@ -36,7 +37,7 @@ export default function ParticipantHistoryPage() {
   const loadData = () => {
     if (!user?.id) return;
     setLoading(true);
-    Promise.all([getRegistrationsByUser(user.id), getReviews()])
+    Promise.all([getRegistrationsByUser(user.id), getMyReviews()])
       .then(([regs, allReviews]) => {
         const today = new Date().toISOString().slice(0, 10);
         const past = regs.filter(
@@ -86,8 +87,8 @@ export default function ParticipantHistoryPage() {
       toast.success(t('participant.reviewSaved'));
       setReviewTarget(null);
       loadData();
-    } catch {
-      toast.error(t('errors.generic'));
+    } catch (err) {
+      toast.error(getErrorMessage(err, t('errors.generic')));
     } finally {
       setSaving(false);
     }

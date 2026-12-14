@@ -1,207 +1,92 @@
-import { delay, getTable, nextId, setTable } from './storage';
-
-function hydrateRegistration(reg, users, events, categories, papers, certificates) {
-  const user = users.find((u) => u.id === reg.user_id) || null;
-  const event = events.find((e) => e.id === reg.event_id) || null;
-  const category = event ? categories.find((c) => c.id === event.category_id) || null : null;
-  const paper = papers.find((p) => p.registration_id === reg.id) || null;
-  const certificate = certificates.find((c) => c.registration_id === reg.id) || null;
-
-  return {
-    ...reg,
-    user: user ? (({ password, ...rest }) => rest)(user) : null,
-    event: event ? { ...event, category } : null,
-    paper,
-    certificate,
-  };
-}
+import { api } from './api';
+import {
+  mapAttendanceToApi,
+  mapRegistrationFromApi,
+  mapRegStatusToApi,
+} from './mappers';
 
 export async function getRegistrations(filters = {}) {
-  await delay(80);
-  const registrations = getTable('registrations');
-  const users = getTable('users');
-  const events = getTable('events');
-  const categories = getTable('categories');
-  const papers = getTable('papers');
-  const certificates = getTable('certificates');
-
-  let result = registrations.map((r) =>
-    hydrateRegistration(r, users, events, categories, papers, certificates)
-  );
-
-  if (filters.event_id && filters.event_id !== 'all') {
-    result = result.filter((r) => r.event_id === Number(filters.event_id));
-  }
+  const params = {};
+  if (filters.event_id && filters.event_id !== 'all') params.event_id = filters.event_id;
   if (filters.status && filters.status !== 'all') {
-    result = result.filter((r) => r.status === filters.status);
+    params.status = mapRegStatusToApi(filters.status);
   }
   if (filters.attendance && filters.attendance !== 'all') {
-    result = result.filter((r) => r.attendance === filters.attendance);
+    params.attendance = mapAttendanceToApi(filters.attendance);
   }
-  if (filters.search) {
-    const q = filters.search.trim().toLowerCase();
-    result = result.filter(
-      (r) =>
-        r.user?.name.toLowerCase().includes(q) ||
-        r.user?.nim_nip.toLowerCase().includes(q) ||
-        r.user?.email.toLowerCase().includes(q) ||
-        r.event?.title.toLowerCase().includes(q)
-    );
+  if (filters.search) params.search = filters.search;
+
+  if (filters.paginate) {
+    params.page = filters.page || 1;
+    params.limit = filters.limit || 8;
+  } else {
+    params.page = filters.page || 1;
+    params.limit = filters.limit || 500;
   }
 
-  result.sort((a, b) => b.registered_at.localeCompare(a.registered_at));
-  return result;
+  const res = await api.get('/registrations', { params });
+  const items = (res.data.data || []).map(mapRegistrationFromApi);
+
+  if (filters.paginate) {
+    return {
+      items,
+      meta: res.data.meta || {
+        page: params.page,
+        limit: params.limit,
+        total: items.length,
+        totalPages: 1,
+      },
+    };
+  }
+  return items;
 }
 
-export async function getRegistrationsByUser(userId) {
-  await delay(70);
-  const all = await getRegistrations();
-  return all.filter((r) => r.user_id === Number(userId));
+export async function getRegistrationsByUser(_userId) {
+  const res = await api.get('/registrations/me');
+  return (res.data.data || []).map(mapRegistrationFromApi);
 }
 
 export async function getRegistrationById(id) {
-  await delay(60);
-  const all = await getRegistrations();
-  return all.find((r) => r.id === Number(id)) || null;
+  const list = await getRegistrationsByUser();
+  return list.find((r) => r.id === Number(id)) || null;
 }
 
-export async function registerToEvent({ user_id, event_id, payment_proof = '' }) {
-  await delay();
-  const registrations = getTable('registrations');
-  const events = getTable('events');
-  const event = events.find((e) => e.id === Number(event_id));
-  if (!event) throw new Error('EVENT_NOT_FOUND');
-
-  const existing = registrations.find(
-    (r) => r.user_id === Number(user_id) && r.event_id === Number(event_id)
-  );
-  if (existing) {
-    throw new Error('ALREADY_REGISTERED');
+export async function registerToEvent({ event_id, payment_proof = null }) {
+  const fd = new FormData();
+  fd.append('event_id', String(event_id));
+  if (payment_proof instanceof File) {
+    fd.append('payment_proof', payment_proof);
   }
 
-  const activeCount = registrations.filter(
-    (r) => r.event_id === Number(event_id) && r.status !== 'rejected'
-  ).length;
-  if (activeCount >= Number(event.quota)) {
-    throw new Error('QUOTA_FULL');
-  }
-
-  const isPaid = Number(event.fee) > 0;
-  if (isPaid && !payment_proof) {
-    throw new Error('PAYMENT_PROOF_REQUIRED');
-  }
-
-  const created = {
-    id: nextId(registrations),
-    user_id: Number(user_id),
-    event_id: Number(event_id),
-    status: 'pending',
-    payment_proof: isPaid ? payment_proof : '',
-    payment_status: isPaid ? 'pending' : 'free',
-    reject_reason: '',
-    attendance: 'pending',
-    registered_at: new Date().toISOString(),
-  };
-
-  registrations.push(created);
-  setTable('registrations', registrations);
-
-  // Add notification for participant
-  const notifications = getTable('notifications');
-  notifications.unshift({
-    id: nextId(notifications),
-    user_id: Number(user_id),
-    title: 'Pendaftaran Berhasil Dikirim',
-    message: `Pendaftaran Anda untuk "${event.title}" telah diterima dan sedang menunggu verifikasi panitia.`,
-    is_read: false,
-    created_at: new Date().toISOString(),
+  const res = await api.post('/registrations', fd, {
+    headers: { 'Content-Type': 'multipart/form-data' },
   });
-  setTable('notifications', notifications);
-
-  return created;
+  return mapRegistrationFromApi(res.data.data);
 }
 
-export async function reuploadPaymentProof(registrationId, paymentProof) {
-  await delay();
-  const registrations = getTable('registrations');
-  const idx = registrations.findIndex((r) => r.id === Number(registrationId));
-  if (idx === -1) throw new Error('REGISTRATION_NOT_FOUND');
+export async function reuploadPaymentProof(registrationId, paymentProofFile) {
+  const fd = new FormData();
+  if (paymentProofFile instanceof File) {
+    fd.append('payment_proof', paymentProofFile);
+  }
 
-  registrations[idx] = {
-    ...registrations[idx],
-    payment_proof: paymentProof,
-    payment_status: 'pending',
-    status: 'pending',
-    reject_reason: '',
-  };
-  setTable('registrations', registrations);
-  return registrations[idx];
+  const res = await api.put(`/registrations/${registrationId}/payment`, fd, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return mapRegistrationFromApi(res.data.data);
 }
 
 export async function verifyRegistration(registrationId, { status, reject_reason = '' }) {
-  await delay();
-  const registrations = getTable('registrations');
-  const events = getTable('events');
-  const idx = registrations.findIndex((r) => r.id === Number(registrationId));
-  if (idx === -1) throw new Error('REGISTRATION_NOT_FOUND');
-
-  const reg = registrations[idx];
-  const event = events.find((e) => e.id === reg.event_id);
-  const isPaid = event && Number(event.fee) > 0;
-
-  let nextPaymentStatus = reg.payment_status;
-  if (isPaid) {
-    if (status === 'approved') nextPaymentStatus = 'verified';
-    else if (status === 'rejected') nextPaymentStatus = 'rejected';
-    else nextPaymentStatus = 'pending';
-  } else {
-    nextPaymentStatus = 'free';
-  }
-
-  registrations[idx] = {
-    ...reg,
-    status,
-    payment_status: nextPaymentStatus,
-    reject_reason: status === 'rejected' ? reject_reason.trim() : '',
-  };
-  setTable('registrations', registrations);
-
-  // Send notification to participant
-  const notifications = getTable('notifications');
-  const titleMap = {
-    approved: 'Pendaftaran & Pembayaran Diterima',
-    rejected: 'Pendaftaran Ditolak',
-    pending: 'Status Pendaftaran Diperbarui',
-  };
-  const msgMap = {
-    approved: `Selamat! Pendaftaran Anda pada "${event?.title || 'Kegiatan'}" telah diverifikasi. E-Ticket Anda kini siap dicetak.`,
-    rejected: `Pendaftaran Anda pada "${event?.title || 'Kegiatan'}" ditolak. Alasan: ${reject_reason || 'Silakan periksa kembali data/bukti bayar Anda.'}`,
-    pending: `Status pendaftaran Anda pada "${event?.title || 'Kegiatan'}" dikembalikan ke Menunggu Verifikasi.`,
-  };
-
-  notifications.unshift({
-    id: nextId(notifications),
-    user_id: reg.user_id,
-    title: titleMap[status] || titleMap.pending,
-    message: msgMap[status] || msgMap.pending,
-    is_read: false,
-    created_at: new Date().toISOString(),
+  const res = await api.patch(`/registrations/${registrationId}/status`, {
+    status: mapRegStatusToApi(status),
+    reject_reason,
   });
-  setTable('notifications', notifications);
-
-  return registrations[idx];
+  return mapRegistrationFromApi(res.data.data);
 }
 
 export async function markAttendance(registrationId, attendance) {
-  await delay(60);
-  const registrations = getTable('registrations');
-  const idx = registrations.findIndex((r) => r.id === Number(registrationId));
-  if (idx === -1) throw new Error('REGISTRATION_NOT_FOUND');
-
-  registrations[idx] = {
-    ...registrations[idx],
-    attendance,
-  };
-  setTable('registrations', registrations);
-  return registrations[idx];
+  const res = await api.patch(`/registrations/${registrationId}/attendance`, {
+    attendance: mapAttendanceToApi(attendance),
+  });
+  return mapRegistrationFromApi(res.data.data);
 }

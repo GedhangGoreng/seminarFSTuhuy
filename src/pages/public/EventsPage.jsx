@@ -10,7 +10,6 @@ import Pagination from '../../components/ui/Pagination';
 import Select from '../../components/ui/Select';
 import { CardGridSkeleton } from '../../components/ui/Skeleton';
 import { useLanguage } from '../../context/LanguageContext';
-import { usePagination } from '../../hooks/usePagination';
 import { getCategories, getEvents } from '../../services/eventService';
 
 export default function EventsPage() {
@@ -18,7 +17,10 @@ export default function EventsPage() {
   const { language } = useLanguage();
   const [searchParams] = useSearchParams();
 
+  const pageSize = 6;
   const [events, setEvents] = useState([]);
+  const [meta, setMeta] = useState({ page: 1, limit: pageSize, total: 0, totalPages: 1 });
+  const [currentPage, setCurrentPage] = useState(1);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -43,9 +45,15 @@ export default function EventsPage() {
       price,
       timeframe,
       date: dateFilter,
+      page: currentPage,
+      limit: pageSize,
+      paginate: true,
     })
-      .then((list) => {
-        if (active) setEvents(list);
+      .then((res) => {
+        if (active) {
+          setEvents(res.items);
+          setMeta(res.meta);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -53,16 +61,11 @@ export default function EventsPage() {
     return () => {
       active = false;
     };
-  }, [search, categoryId, type, price, timeframe, dateFilter]);
+  }, [search, categoryId, type, price, timeframe, dateFilter, currentPage]);
 
-  const {
-    currentPage,
-    setCurrentPage,
-    totalPages,
-    totalItems,
-    pageSize,
-    paginatedItems,
-  } = usePagination(events, 6);
+  const totalPages = meta.totalPages || 1;
+  const totalItems = meta.total || 0;
+  const paginatedItems = events;
 
   const categoryOptions = useMemo(
     () => [

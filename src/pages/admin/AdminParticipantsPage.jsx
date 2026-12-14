@@ -11,7 +11,6 @@ import Pagination from '../../components/ui/Pagination';
 import Table from '../../components/ui/Table';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
-import { usePagination } from '../../hooks/usePagination';
 import { getRegistrationsByUser } from '../../services/registrationService';
 import { deleteUser, getParticipants, updateUser } from '../../services/userService';
 import { formatShortDate } from '../../utils/formatDate';
@@ -22,7 +21,10 @@ export default function AdminParticipantsPage() {
   const { language } = useLanguage();
   const { toast } = useToast();
 
+  const pageSize = 8;
   const [participants, setParticipants] = useState([]);
+  const [meta, setMeta] = useState({ page: 1, limit: pageSize, total: 0, totalPages: 1 });
+  const [currentPage, setCurrentPage] = useState(1);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -41,23 +43,21 @@ export default function AdminParticipantsPage() {
 
   const loadData = () => {
     setLoading(true);
-    getParticipants(search)
-      .then(setParticipants)
+    getParticipants({ search, page: currentPage, limit: pageSize, paginate: true })
+      .then((res) => {
+        setParticipants(res.items);
+        setMeta(res.meta);
+      })
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
     loadData();
-  }, [search]);
+  }, [search, currentPage]);
 
-  const {
-    currentPage,
-    setCurrentPage,
-    totalPages,
-    totalItems,
-    pageSize,
-    paginatedItems,
-  } = usePagination(participants, 8);
+  const totalPages = meta.totalPages || 1;
+  const totalItems = meta.total || 0;
+  const paginatedItems = participants;
 
   const openDetail = async (user) => {
     setDetailUser(user);

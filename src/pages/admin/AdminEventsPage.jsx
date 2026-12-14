@@ -13,7 +13,7 @@ import Select from '../../components/ui/Select';
 import Table from '../../components/ui/Table';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
-import { usePagination } from '../../hooks/usePagination';
+import { getErrorMessage } from '../../services/api';
 import {
   createEvent,
   deleteEvent,
@@ -29,7 +29,10 @@ export default function AdminEventsPage() {
   const { language } = useLanguage();
   const { toast } = useToast();
 
+  const pageSize = 7;
   const [events, setEvents] = useState([]);
+  const [meta, setMeta] = useState({ page: 1, limit: pageSize, total: 0, totalPages: 1 });
+  const [currentPage, setCurrentPage] = useState(1);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -61,11 +64,15 @@ export default function AdminEventsPage() {
         search,
         category_id: categoryFilter,
         status: statusFilter,
+        page: currentPage,
+        limit: pageSize,
+        paginate: true,
       }),
       getCategories(),
     ])
-      .then(([evList, catList]) => {
-        setEvents(evList);
+      .then(([evRes, catList]) => {
+        setEvents(evRes.items);
+        setMeta(evRes.meta);
         setCategories(catList);
       })
       .finally(() => setLoading(false));
@@ -73,16 +80,11 @@ export default function AdminEventsPage() {
 
   useEffect(() => {
     loadData();
-  }, [search, categoryFilter, statusFilter]);
+  }, [search, categoryFilter, statusFilter, currentPage]);
 
-  const {
-    currentPage,
-    setCurrentPage,
-    totalPages,
-    totalItems,
-    pageSize,
-    paginatedItems,
-  } = usePagination(events, 7);
+  const totalPages = meta.totalPages || 1;
+  const totalItems = meta.total || 0;
+  const paginatedItems = events;
 
   const openCreate = () => {
     setEditing(null);
@@ -131,7 +133,7 @@ export default function AdminEventsPage() {
     try {
       const payload = {
         ...values,
-        poster: posterData?.dataUrl || undefined,
+        posterFile: posterData?.file || undefined,
       };
       if (editing) {
         await updateEvent(editing.id, payload);
@@ -142,8 +144,8 @@ export default function AdminEventsPage() {
       }
       setModalOpen(false);
       loadData();
-    } catch {
-      toast.error(t('errors.generic'));
+    } catch (err) {
+      toast.error(getErrorMessage(err, t('errors.generic')));
     } finally {
       setSubmitting(false);
     }
@@ -414,10 +416,10 @@ export default function AdminEventsPage() {
           <FileUpload
             label={t('admin.eventPoster')}
             accept="image/*"
-            maxMb={5}
+            maxMb={2}
             valueName={posterData?.fileName || ''}
             onFileSelect={setPosterData}
-            helperText="PNG/JPG/WEBP (optional)"
+            helperText="PNG/JPG/WEBP max 2 MB (optional)"
           />
 
           <div className="flex justify-end gap-2 pt-2">

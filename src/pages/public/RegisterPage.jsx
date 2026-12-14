@@ -10,6 +10,7 @@ import Card from '../../components/ui/Card';
 import Input from '../../components/ui/Input';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { getErrorMessage } from '../../services/api';
 import { EMAIL_REGEX, PHONE_REGEX } from '../../utils/validators';
 
 export default function RegisterPage() {
@@ -50,7 +51,7 @@ export default function RegisterPage() {
       if (err.message === 'EMAIL_EXISTS') {
         setServerError(t('auth.emailExists'));
       } else {
-        setServerError(t('errors.generic'));
+        setServerError(getErrorMessage(err, t('errors.generic')));
       }
     } finally {
       setSubmitting(false);

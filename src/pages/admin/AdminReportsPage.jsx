@@ -16,8 +16,7 @@ import Card from '../../components/ui/Card';
 import Table from '../../components/ui/Table';
 import { useLanguage } from '../../context/LanguageContext';
 import { useToast } from '../../context/ToastContext';
-import { getRegistrations } from '../../services/registrationService';
-import { getEventReportSummary } from '../../services/reportService';
+import { getEventReportSummary, getReportParticipants } from '../../services/reportService';
 import { exportToExcel } from '../../utils/exportExcel';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { formatShortDate } from '../../utils/formatDate';
@@ -33,7 +32,7 @@ export default function AdminReportsPage() {
 
   useEffect(() => {
     setLoading(true);
-    Promise.all([getEventReportSummary(), getRegistrations()])
+    Promise.all([getEventReportSummary(), getReportParticipants()])
       .then(([summary, regs]) => {
         setRows(summary);
         setRegistrations(regs);
